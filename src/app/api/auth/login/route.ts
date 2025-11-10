@@ -13,10 +13,22 @@ export async function POST(request: Request) {
       );
     }
 
-    const isValid = await bcrypt.compare(
-      password,
-      process.env.ADMIN_PASSWORD_HASH!
-    );
+    // Support two ways to provide the admin password hash in environment:
+    // 1) ADMIN_PASSWORD_HASH (plain value but beware of '$' in some panels)
+    // 2) ADMIN_PASSWORD_HASH_B64 (base64-encoded hash - recommended for Appwrite)
+    const rawHash = process.env.ADMIN_PASSWORD_HASH_B64
+      ? Buffer.from(process.env.ADMIN_PASSWORD_HASH_B64, 'base64').toString('utf8')
+      : process.env.ADMIN_PASSWORD_HASH ?? '';
+
+    // Normalize: remove surrounding quotes and unescape any escaped dollar signs
+    const adminHash = rawHash.replace(/^['"]|['"]$/g, '').replace(/\\\$/g, '$');
+
+    if (!adminHash) {
+      console.error('Admin password hash is not set in environment');
+      return NextResponse.json({ error: 'Server misconfiguration' }, { status: 500 });
+    }
+
+    const isValid = await bcrypt.compare(password, adminHash);
 
     if (!isValid) {
       return NextResponse.json(
